@@ -30,10 +30,10 @@
   "homepage": "https://github.com/SoulcodeAgency/bexio-chrome-extension#readme",
   "devDependencies": {
     "@crxjs/vite-plugin": "3.0.0",
-    "@types/chrome": "0.3.9",
-    "@types/node": "26.6.11",
+    "@types/chrome": "0.3.10",
+    "@types/node": "26.6.12",
     "typescript": "7.0.2",
-    "vite": "8.4.1"
+    "vite": "8.4.2"
   },
   "dependencies": {
     "dompurify": "3.5.1"
