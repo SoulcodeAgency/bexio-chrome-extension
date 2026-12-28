@@ -33,9 +33,9 @@
     "@types/chrome": "0.3.10",
     "@types/node": "26.6.12",
     "typescript": "7.1.2",
-    "vite": "8.4.4"
+    "vite": "8.4.6"
   },
   "dependencies": {
-    "dompurify": "3.5.1"
+    "dompurify": "3.5.2"
   }
 }
