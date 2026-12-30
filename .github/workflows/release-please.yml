@@ -2,6 +2,12 @@ name: release-please
 on:
   push:
     branches: [main]
+  # Dependabot auto-merges land on `main` with GITHUB_TOKEN, and GitHub starts
+  # no `push` run for those. dependabot-auto-merge.yml dispatches this workflow
+  # after each merge instead; workflow_dispatch is exempt from that rule.
+  # A dispatched run does exactly what a push run does: it publishes only when a
+  # Release PR was merged and has no release yet.
+  workflow_dispatch:
 
 permissions:
   contents: write

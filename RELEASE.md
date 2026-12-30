@@ -13,7 +13,7 @@ The short version:
 
 ### How `release-please` behaves
 
-It runs on **every push to `main`** and reads the commit messages since the last release.
+It runs on **every push to `main`** and after every Dependabot auto-merge, and reads the commit messages since the last release.
 
 | Commit starts with                                                   | What happens                                                    |
 | -------------------------------------------------------------------- | --------------------------------------------------------------- |
