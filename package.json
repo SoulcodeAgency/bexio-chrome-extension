@@ -61,5 +61,10 @@
     "packages/shared",
     "packages/sidePanel-import",
     "packages/chrome-extension"
-  ]
+  ],
+  "overrides": {
+    "@crxjs/vite-plugin": {
+      "node-html-parser": "9.0.22"
+    }
+  }
 }

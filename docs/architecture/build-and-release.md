@@ -141,9 +141,13 @@ The source `manifest.json` lives at `packages/chrome-extension/public/manifest.j
 - **React deduplication aliases** — the config pins `react` and `react-dom` to `../../node_modules/react` and `../../node_modules/react-dom` (the root workspace's copies). This prevents duplicate React instances when `shared` or other packages also import React transitively.
 - **`manualChunks: undefined`** — disables the bundler's default code-splitting for the side panel; the entire app bundles into a single JS file. Rolldown still honours this key under Vite 8.
 
-### The `overrides` block is gone — do not bring it back
+### `overrides`: one temporary entry, and none for Vite
 
-The root `package.json` used to force `esbuild` and `rollup` versions via an `overrides` block (added in `becd607`, "Fix security issue") because Vite 5 declared support only for older esbuild versions. Forcing a build tool's dependencies past their declared range is exactly what broke the build when Dependabot proposed esbuild 0.28.1. Vite 8 bundles Rolldown and depends on neither esbuild nor rollup, so the overrides — and the matching Dependabot `ignore` entries — were removed. If a security advisory ever hits a Vite-internal dependency again, upgrade Vite instead of overriding.
+The root `package.json` overrides exactly one package: `node-html-parser` 9.0.22, scoped to `@crxjs/vite-plugin`. crxjs 3.0.0, the latest release when this was added (2026-12-30), asks for `^7.1.0`, which pulls in `domutils` and `css-what` versions with known advisories (high and moderate). Dependabot cannot fix those itself (`security_update_not_possible`). The parser only runs at build time, on this repo's own files. **Remove the entry as soon as a crxjs release depends on `node-html-parser` 9.0.20 or newer**, the first version `npm audit` accepts.
+
+When changing the entry, run `npm install` **without** `--workspaces`, delete the affected packages from `package-lock.json` first, and check the result with `npm ls node-html-parser`: npm otherwise keeps the locked version and ignores the override without a message.
+
+Do not add overrides for Vite's own dependencies. The root `package.json` used to force `esbuild` and `rollup` versions via an `overrides` block (added in `becd607`, "Fix security issue") because Vite 5 declared support only for older esbuild versions. Forcing a build tool's dependencies past their declared range is exactly what broke the build when Dependabot proposed esbuild 0.28.1. Vite 8 bundles Rolldown and depends on neither esbuild nor rollup, so the overrides — and the matching Dependabot `ignore` entries — were removed. If a security advisory ever hits a Vite-internal dependency again, upgrade Vite instead of overriding.
 
 ---
 
