@@ -11,10 +11,10 @@ name: Dependabot auto-merge
 # and can carry majors, so those are classified `unknown` and wait too — see
 # the allowlist in scripts/classify-dependabot-update.ts.
 # Two things make that bounded here:
-#   - Dependabot commits are `chore(deps):`, which does not trigger a release
-#     (see docs/architecture/publishing.md). An auto-merged update therefore
-#     lands on main but reaches Chrome Web Store users only with the next
-#     deliberate feat:/fix: release, not immediately.
+#   - Dependabot commits are `chore(deps):`, which open or update the Release PR
+#     but never ship by themselves (see docs/architecture/publishing.md). An
+#     auto-merged update therefore lands on main but reaches Chrome Web Store
+#     users only once a human merges the Release PR.
 #   - Everything shipped is bundled by Vite, so a bad update surfaces in the
 #     build smoke test before it can reach a package.
 #
@@ -32,7 +32,8 @@ permissions:
   contents: write
   pull-requests: write
   checks: read
-  actions: read
+  # Write, not read: the last step dispatches other workflows.
+  actions: write
 
 jobs:
   auto-merge:
@@ -127,6 +128,7 @@ jobs:
           echo "All checks on $HEAD_SHA are green (cancelled/skipped treated as benign)."
 
       - name: Classify update and merge or comment
+        id: merge
         if: steps.pr.outputs.found == 'true'
         env:
           PR_NUMBER: ${{ steps.pr.outputs.number }}
@@ -143,7 +145,7 @@ jobs:
                 --body "Auto-approved: \`$bucket\` Dependabot update, CI green." \
                 || echo "::warning::Approval failed (org policy?); merging anyway."
               # Squash keeps the conventional-commit PR title as the commit
-              # message, so these stay chore(deps): and trigger no release.
+              # message, so these stay chore(deps): in the changelog.
               # --match-head-commit pins the merge to the SHA whose checks were
               # aggregated above: if Dependabot force-pushed in the meantime the
               # merge is refused rather than landing an unvalidated head. That
@@ -153,6 +155,7 @@ jobs:
               gh pr merge "$PR_NUMBER" --repo "$REPO" --squash --delete-branch \
                 --match-head-commit "$HEAD_SHA"
               echo "Merged PR #$PR_NUMBER ($bucket)."
+              echo "merged=true" >> "$GITHUB_OUTPUT"
               ;;
             *)
               gh pr comment "$PR_NUMBER" --repo "$REPO" --body \
@@ -160,3 +163,15 @@ jobs:
               echo "Left PR #$PR_NUMBER open for manual review ($bucket)."
               ;;
           esac
+
+      # The merge above pushes to main with GITHUB_TOKEN, and GitHub starts no
+      # `push` run for events raised by that token. Without this step neither
+      # workflow sees the merge: twelve updates landed after 1.11.0 with no
+      # Release PR and no CI run on main. workflow_dispatch is exempt.
+      # The dispatched CI run does not loop back into this workflow: the job
+      # condition only accepts runs whose event is `pull_request`.
+      - name: Start the workflows a push to main would have started
+        if: steps.merge.outputs.merged == 'true'
+        run: |
+          gh workflow run release-please.yml --repo "$REPO" --ref main
+          gh workflow run node.js.yml --repo "$REPO" --ref main

@@ -36,6 +36,17 @@ New commits to `main` cause `release-please` to **amend the same PR** — it doe
 
    **The same rule bites differently on the Release PR, and the difference matters.** For the `release` event no run is created at all — that is the silent failure above. For the Release PR's `pull_request` event a run _is_ created, and then parked at `action_required`: this repo's fork-PR approval policy is `first_time_contributors`, and the PR's author (`github-actions[bot]`) trips it. A parked run looks identical to a missing one from the PR — no build check, `UNSTABLE` forever — but the fix is the opposite: it needs approving, not replacing. `release-please.yml` approves it (`GITHUB_TOKEN` is allowed to, verified on run 30629539822), and falls back to dispatching CI if that is ever refused. Two details cost a round each when this was built: the action's `prs_created` output is documented as "created or updated" but is only true on creation, and a parked run reads `completed/action_required` — `action_required` is the _conclusion_, not the status.
 
+### What starts `release-please`
+
+| Trigger             | When                                                                                                                                   |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `push` to `main`    | A human merges a PR or pushes a commit                                                                                                 |
+| `workflow_dispatch` | `dependabot-auto-merge.yml` merged a Dependabot PR and dispatches the run itself; also available by hand (see "Quick reference" below) |
+
+The second one exists because of the same `GITHUB_TOKEN` rule: the auto-merge workflow merges with that token, so its push to `main` starts no workflow at all. Between 1.11.0 (2026-10-27) and 2026-12-30 twelve `chore(deps):` commits landed that way without a Release PR or a CI run on `main`. The auto-merge workflow now dispatches `release-please.yml` and `node.js.yml` on `main` after each successful merge, which is why it holds `actions: write`. CI is included because a Dependabot PR is only checked against the `main` of that moment, so two updates merged one after the other may never have been tested together.
+
+A dispatched run is not a way to publish. It behaves like a push run: `release-please` works from the state of the default branch, and the `publish` job runs only if a merged Release PR still lacks its tag and GitHub Release. If the run for a merged Release PR failed before creating the release, the next run of either kind catches up and publishes it.
+
 ### Conventional commits: what triggers a release
 
 **Every store release is a minor bump** — `1.3.5` → `1.4.0` → `1.5.0` → … This is set by `"versioning": "always-bump-minor"` in `release-please-config.json`. Commit types decide _whether_ a release happens and how the changelog is grouped; they no longer decide the size of the bump.
@@ -206,7 +217,7 @@ If the OAuth app's access is revoked (account password change, security policy, 
 
 ## Known limitations
 
-- **Few-minute lag.** `release-please` runs on each push to `main`; there's a typical 30s–2min delay between a `feat:`/`fix:` merge landing and the Release PR being updated.
+- **Few-minute lag.** `release-please` runs on each push to `main` and after each Dependabot auto-merge; there's a typical 30s–2min delay between a `feat:`/`fix:` merge landing and the Release PR being updated.
 - **CWS go-live is queued by Google.** `publish: true` returns success once the upload + publish-request lands; the actual transition to live can take minutes to hours, and very rarely is rejected (e.g. new permissions trigger a review). The workflow can't detect rejection — watch your email and the dev console.
 - **The build step is the only gate in this workflow.** `publish-chrome-web-store.yml` runs no typecheck and no tests — it installs, runs `Build.ps1 -CreatePackage`, and uploads. Do not assume the CWS upload catches a bad build: a zip missing only `sidePanel-import/` is a valid zip with a valid manifest, and the API accepts it. `Build.ps1` used to exit 0 on any sub-build failure (its `try/catch` never fired for a non-zero `npm run`), so exactly that could ship. Fixed in #93: `Build.ps1` now exits non-zero when a sub-build fails and refuses to zip output that is missing `manifest.json` or `sidePanel-import/index.html`. If you add steps here, keep that assertion honest.
 
@@ -215,6 +226,9 @@ If the OAuth app's access is revoked (account password change, security policy, 
 ```bash
 # Trigger an automatic release
 # (no command — merge feature PRs to main, then merge the auto-opened Release PR.)
+
+# Open or update the Release PR without a push to main
+gh workflow run release-please.yml --ref main
 
 # Run the manual release flow locally
 npm run createRelease
@@ -234,6 +248,7 @@ gh workflow run publish-chrome-web-store.yml \
 
 - `.github/workflows/release-please.yml` — orchestrator
 - `.github/workflows/publish-chrome-web-store.yml` — CWS uploader
+- `.github/workflows/dependabot-auto-merge.yml` — merges low-risk Dependabot PRs, then dispatches `release-please.yml` and CI
 - `release-please-config.json` — release-please packages + extra-files config
 - `.release-please-manifest.json` — release-please's per-package version tracker
 - `RELEASE.md` — day-to-day cheat sheet for both paths
